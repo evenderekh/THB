@@ -1854,14 +1854,14 @@
 
         function applyDiacriticsFiltering(tradition) {
             if (tradition === 'qumran') {
-                // Re-render per pane so bracket state resets between scrolls.
+                // Re-render per pane; each pane carries its own opening bracket state.
                 const panes = document.querySelectorAll('.dss-scroll-pane');
                 const groups = panes.length > 0
                     ? Array.from(panes)
                     : [document]; // single-scroll fallback
                 if (diacriticsState.qumran) {
                     groups.forEach(group => {
-                        let bs = false;
+                        let bs = group.dataset?.lacunaOpen === '1';
                         group.querySelectorAll('.qumran-word[data-sf]').forEach(span => {
                             const {tokens, bs: newBs} = parseWord(span.dataset.sf, bs);
                             bs = newBs;
@@ -3270,11 +3270,12 @@
         }
 
         function renderDSSWords() {
-            // Reset bracket state per pane so hidden scrolls don't corrupt threading.
+            // Each pane is one scroll's text of one verse. A lacuna can open in an earlier
+            // verse, so the builder marks panes that begin inside one (data-lacuna-open).
             const panes = document.querySelectorAll('.dss-scroll-pane');
             if (panes.length > 0) {
                 panes.forEach(pane => {
-                    let bracketState = false;
+                    let bracketState = pane.dataset.lacunaOpen === '1';
                     pane.querySelectorAll('.qumran-word[data-sf]').forEach(span => {
                         const {tokens, bs} = parseWord(span.dataset.sf, bracketState);
                         bracketState = bs;

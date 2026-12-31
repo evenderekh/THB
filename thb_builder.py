@@ -586,6 +586,62 @@ def parse_dss_morph(code: str) -> dict:
     return {'pos': pos} if pos else {}
 
 
+def mark_dss_lacunae(dss_data: dict) -> None:
+    """Record which DSS verses begin inside a lacuna, and tag words to match.
+
+    A lacuna bracket can open in one verse and close in a later one, so a verse
+    cannot be read on its own. Sets ``lacuna_open`` on each scroll entry and
+    recomputes each word's ``reconstructed`` value from the true state.
+
+    The first bracket in a verse settles its opening state: "]" means the verse
+    starts inside a lacuna, "[" means it does not. A verse with no brackets
+    lies inside a lacuna only if the previous verse on the same fragment left
+    one open, the next bracket on that fragment does not open a new one, and
+    none of its letters carry damage signs (which only surviving ink can have).
+    """
+    for chapters in dss_data.values():
+        by_scroll: Dict[str, list] = {}
+        for chapter in chapters:
+            for verse in chapter['verses']:
+                for entry in verse.get('scrolls', []):
+                    if entry.get('words'):
+                        by_scroll.setdefault(entry.get('scroll', ''), []).append(entry)
+
+        for entries in by_scroll.values():
+            texts = [''.join(w.get('surface_full', '') for w in e['words'])
+                     for e in entries]
+            is_open = False
+            last_fragment = None
+            for i, entry in enumerate(entries):
+                words = entry['words']
+                first = re.search(r'[\[\]]', texts[i])
+                if first:
+                    is_open = first.group() == ']'
+                elif is_open:
+                    is_open = (words[0].get('fragment') == last_fragment
+                               and not re.search(r'[#?]', texts[i]))
+                    for j in range(i + 1, len(entries)):
+                        if not is_open or entries[j]['words'][0].get('fragment') != last_fragment:
+                            break
+                        following = re.search(r'[\[\]]', texts[j])
+                        if following:
+                            is_open = following.group() == ']'
+                            break
+                entry['lacuna_open'] = is_open
+
+                for word in words:
+                    surface = word.get('surface_full', '')
+                    brackets = re.findall(r'[\[\]]', surface)
+                    if brackets:
+                        word['reconstructed'] = 'partial'
+                        is_open = brackets[-1] == '['
+                    elif is_open:
+                        word['reconstructed'] = 'full'
+                    else:
+                        word.pop('reconstructed', None)
+                last_fragment = words[-1].get('fragment')
+
+
 class THBSiteBuilder:
     def __init__(self, backend_dir: str, template_path: str,
                  concordance_template_path: str, output_dir: str):
@@ -756,6 +812,8 @@ class THBSiteBuilder:
                 print(f"  Loading thb.{trad}.json ({path.stat().st_size // 1024 // 1024} MB)...")
                 with open(path, 'r', encoding='utf-8') as f:
                     self.thb_data[trad] = json.load(f)
+
+        mark_dss_lacunae(self.thb_data.get('dss', {}))
 
         # Language applies to the original word, including split morphemes.
         # Preserve it in memory for segments whose own code omits H/A.
@@ -1813,7 +1871,8 @@ class THBSiteBuilder:
                         for i, scroll_data in enumerate(scrolls):
                             words = scroll_data.get('words', [])
                             active_cls = ' active' if i == 0 else ''
-                            verse_html += f'        <div class="dss-scroll-pane{active_cls}" data-scroll-idx="{i}">\n'
+                            lacuna_attr = ' data-lacuna-open="1"' if scroll_data.get('lacuna_open') else ''
+                            verse_html += f'        <div class="dss-scroll-pane{active_cls}" data-scroll-idx="{i}"{lacuna_attr}>\n'
                             if words:
                                 verse_html += '        <div class="verse-text">\n'
                                 verse_html += '            ' + self.build_word_sequence(

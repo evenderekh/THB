@@ -141,7 +141,7 @@ Verse objects may carry `parashah: "pe"` or `parashah: "samekh"` marking a secti
 
 **KJV `italicized` field:** Words supplied by the KJV translators with no direct Hebrew/Greek counterpart carry `"italicized": true`. The site renders these in italic; the column toggle de-italicizes them to show the base translation text.
 
-**DSS `reconstructed` field:** Derived from lacuna brackets in `surface_full`. Values: `"full"` (entire word is within `[ ]`) or `"partial"` (bracket opens or closes within the word). Emitted as `data-reconstructed` on the word span.
+**DSS `reconstructed` field:** Derived from lacuna brackets in `surface_full`. Values: `"full"` (entire word is within `[ ]`) or `"partial"` (bracket opens or closes within the word). The values stored in `thb.dss.json` were derived one verse at a time, so `mark_dss_lacunae()` recomputes them at load. Emitted as `data-reconstructed` on the word span.
 
 **Morphology fields:**
 - `morph` — raw tradition-specific codes, parsed at build time (MT, SP, DSS only).
@@ -269,7 +269,9 @@ The Dead Sea Scrolls data uses `surface_full` — a lightly marked-up string enc
 | `(< text >)` | Modern editorial correction |
 | `ε` | Placeholder for illegible / missing letter |
 
-**Cross-word bracket state:** lacuna brackets can open in one word and close in a later word. `renderDSSWords()` iterates all `.qumran-word[data-sf]` spans in document order, threading a single `bracketState` boolean across all of them.
+**Cross-word bracket state:** lacuna brackets can open in one word and close in a later word. `renderDSSWords()` handles each `.dss-scroll-pane` (one scroll's text of one verse) separately, threading a `bracketState` boolean across its words.
+
+**Cross-verse lacunae:** a lacuna can also open in one verse and close in a later one. At load the builder runs `mark_dss_lacunae()`, which works out whether each verse begins inside a lacuna, and emits `data-lacuna-open="1"` on those panes. The renderer and the "Áa" toggle both start from that value. A verse whose first bracket is `]` begins inside a lacuna; a verse with no brackets does so only when the previous verse on the same fragment left one open, the next bracket does not open another, and none of its letters carry damage signs.
 
 **Damage CSS classes:**
 
@@ -598,7 +600,7 @@ CSS and JS are fully inline — no external stylesheet or script dependencies (e
 - `dssCleanText(sf)` — strips all damage sigils; returns plain consonantal text
 - `parseWord(sf, inBracket)` — tokenizes a `surface_full` string into typed tokens, returning `{tokens, bs}` where `bs` is the outgoing bracket state
 - `tokensToHTML(tokens)` — maps token types to `<span class="dmg-*">` elements
-- `renderDSSWords()` — runs once at page load; iterates all `.qumran-word[data-sf]` spans in document order, threading bracket state
+- `renderDSSWords()` — runs once at page load; iterates all `.qumran-word[data-sf]` spans in document order, threading bracket state within each pane from its `data-lacuna-open` value
 
 **Sticky scroll padding:** `ResizeObserver` on `.top-bar` keeps the `--top-bar-h` CSS custom property current so `html { scroll-padding-top: var(--top-bar-h) }` always lands anchor links with the verse above the bar.
 
